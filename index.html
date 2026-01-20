@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toonspace Pro - Management Tool</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#0b0f1a] text-gray-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Icons
+        const Plus = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>;
+        const Edit2 = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>;
+        const Trash2 = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>;
+        const Grip = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></svg>;
+        const Check = ({done}) => <div className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${done ? 'bg-green-500 border-green-500' : 'border-gray-600'}`}>{done && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4"><polyline points="20 6 9 17 4 12"></polyline></svg>}</div>;
+
+        const ToonspacePM = () => {
+            const [users, setUsers] = useState([
+                { id: 1, name: 'Nilanga Fernando', role: 'Owner' },
+                { id: 2, name: 'Sajani', role: 'Member' },
+                { id: 3, name: 'Sanduni', role: 'Member' },
+                { id: 4, name: 'Nirodha', role: 'Member' },
+                { id: 5, name: 'Dulshan', role: 'Member' },
+                { id: 6, name: 'Lakmali', role: 'Member' }
+            ]);
+
+            const [projects, setProjects] = useState([
+                { id: 1, name: 'Cave Stories', languages: ['English', 'Polish', 'Spanish', 'Sinhala', 'German'] },
+                { id: 2, name: 'Death Stories', languages: ['English', 'Spanish'] }
+            ]);
+
+            const [tasks, setTasks] = useState([
+                { id: 101, projectId: 1, name: 'Opening Scene', assignee: 2, slides: 15, dueDate: '2026-02-15', status: 'script', language: 'English', subtasks: [{id: 1, text: 'Audio record', done: false, subAssignee: 4}] }
+            ]);
+
+            const [selectedProject, setSelectedProject] = useState(projects[0]);
+            const [selectedLanguage, setSelectedLanguage] = useState('All Tasks');
+            const [editingTask, setEditingTask] = useState(null);
+            const [isTaskModalOpen, setTaskModalOpen] = useState(false);
+            const [isTeamModalOpen, setTeamModalOpen] = useState(false);
+            const [activeColumn, setActiveColumn] = useState('script');
+            const [draggedUserIndex, setDraggedUserIndex] = useState(null);
+
+            const statusOptions = [
+                { value: 'script', label: 'Script', color: '#facc15' },
+                { value: 'voiceover', label: 'Voiceover', color: '#22d3ee' },
+                { value: 'production', label: 'Video in production', color: '#fb923c' },
+                { value: 'revision', label: 'In revision', color: '#f87171' },
+                { value: 'done', label: 'Done', color: '#4ade80' },
+                { value: 'completed', label: 'Completed', color: '#a855f7' },
+                { value: 'final', label: 'Final Video', color: '#ec4899' }
+            ];
+
+            const onDragStart = (e, taskId) => e.dataTransfer.setData("taskId", taskId);
+            const onDrop = (e, newStatus) => {
+                const taskId = parseInt(e.dataTransfer.getData("taskId"));
+                if(taskId) setTasks(tasks.map(t => t.id === taskId ? {...t, status: newStatus} : t));
+            };
+
+            const handleUserDragStart = (index) => setDraggedUserIndex(index);
+            const handleUserDragOver = (e, index) => {
+                e.preventDefault();
+                if (draggedUserIndex === null || draggedUserIndex === index) return;
+                const newUsers = [...users];
+                const draggedItem = newUsers[draggedUserIndex];
+                newUsers.splice(draggedUserIndex, 1);
+                newUsers.splice(index, 0, draggedItem);
+                setDraggedUserIndex(index);
+                setUsers(newUsers);
+            };
+
+            const handleSaveTask = (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                const taskData = {
+                    name: formData.get('taskName'),
+                    assignee: parseInt(formData.get('assignee')),
+                    slides: formData.get('slides'),
+                    dueDate: formData.get('dueDate'),
+                    language: formData.get('language')
+                };
+                if (editingTask) {
+                    setTasks(tasks.map(t => t.id === editingTask.id ? {...t, ...taskData} : t));
+                } else {
+                    setTasks([...tasks, { id: Date.now(), projectId: selectedProject.id, status: activeColumn, subtasks: [], ...taskData }]);
+                }
+                setTaskModalOpen(false);
+                setEditingTask(null);
+            };
+
+            const addSubtask = (taskId) => {
+                const txt = prompt("New sub-task:");
+                if(!txt) return;
+                let optionsText = users.map((u, i) => `${i+1}. ${u.name}`).join('\n');
+                const assigneeIdx = prompt(`Select Assignee for this sub-task:\n${optionsText}`);
+                const selectedUser = users[parseInt(assigneeIdx) - 1];
+                if(selectedUser) {
+                    setTasks(tasks.map(t => t.id === taskId ? {
+                        ...t, subtasks: [...t.subtasks, {id: Date.now(), text: txt, done: false, subAssignee: selectedUser.id}]
+                    } : t));
+                }
+            };
+
+            const toggleSubtask = (taskId, subId) => {
+                setTasks(tasks.map(t => t.id === taskId ? {
+                    ...t, subtasks: t.subtasks.map(s => s.id === subId ? {...s, done: !s.done} : s)
+                } : t));
+            };
+
+            const deleteSubtask = (taskId, subId) => {
+                setTasks(tasks.map(t => t.id === taskId ? {...t, subtasks: t.subtasks.filter(s => s.id !== subId)} : t));
+            };
+
+            const editSubtask = (taskId, subId) => {
+                const task = tasks.find(t => t.id === taskId);
+                const sub = task.subtasks.find(s => s.id === subId);
+                
+                const newTxt = prompt("Edit sub-task name:", sub.text);
+                if(!newTxt) return;
+
+                let optionsText = users.map((u, i) => `${i+1}. ${u.name}`).join('\n');
+                const assigneeIdx = prompt(`Change Assignee for this sub-task:\n${optionsText}`, users.findIndex(u => u.id === sub.subAssignee) + 1);
+                const selectedUser = users[parseInt(assigneeIdx) - 1];
+
+                if(selectedUser) {
+                    setTasks(tasks.map(t => t.id === taskId ? {
+                        ...t, subtasks: t.subtasks.map(s => s.id === subId ? {...s, text: newTxt, subAssignee: selectedUser.id} : s)
+                    } : t));
+                }
+            };
+
+            return (
+                <div className="h-screen flex flex-col overflow-hidden bg-[#0b0f1a]">
+                    <header className="bg-[#161b2b] border-b border-gray-800 px-6 py-3 flex justify-between items-center">
+                        <div className="flex items-center gap-6">
+                            <h1 className="text-2xl font-bold text-white tracking-tighter">Toonspace</h1>
+                            <input type="text" placeholder="Search tasks..." className="bg-[#0b0f1a] border border-gray-800 rounded-md px-4 py-1.5 w-64 text-sm focus:ring-1 ring-indigo-500 outline-none" />
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <span className="bg-indigo-600/20 text-indigo-400 text-[10px] font-bold px-2 py-0.5 rounded border border-indigo-600/30 uppercase tracking-widest">Admin</span>
+                            <span className="text-sm font-medium">Nilanga Fernando</span>
+                        </div>
+                    </header>
+
+                    <div className="flex flex-1 overflow-hidden">
+                        <aside className="w-60 bg-[#161b2b] border-r border-gray-800 p-4 flex flex-col gap-6 shrink-0">
+                            <div>
+                                <h3 className="text-gray-500 text-[10px] uppercase font-bold mb-4 tracking-widest">Work</h3>
+                                <div className="space-y-1">
+                                    {projects.map(p => (
+                                        <div key={p.id} onClick={() => {setSelectedProject(p); setSelectedLanguage('All Tasks');}} className={`px-3 py-2 rounded-lg cursor-pointer text-sm flex justify-between group ${selectedProject.id === p.id ? 'bg-[#252c41] text-white shadow-lg border border-gray-700' : 'text-gray-400 hover:bg-[#1c2235]'}`}>
+                                            {p.name}
+                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100"><Edit2 /><Trash2 /></div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <button className="mt-4 flex items-center gap-2 text-indigo-400 text-xs font-bold px-3 hover:text-indigo-300 transition uppercase tracking-tighter"><Plus /> Add Project</button>
+                            </div>
+                            <button onClick={() => setTeamModalOpen(true)} className="flex items-center gap-2 text-gray-400 hover:text-white text-sm font-medium px-3 transition"><Plus /> Manage Team</button>
+                        </aside>
+
+                        <main className="flex-1 flex flex-col overflow-hidden">
+                            <div className="p-6 shrink-0 bg-[#0b0f1a]/80 backdrop-blur">
+                                <h2 className="text-3xl font-bold text-white mb-6">{selectedProject.name}</h2>
+                                <div className="flex gap-4 border-b border-gray-800 text-sm overflow-x-auto no-scrollbar">
+                                    {['All Tasks', ...selectedProject.languages].map(lang => (
+                                        <button key={lang} onClick={() => setSelectedLanguage(lang)} className={`pb-3 px-2 whitespace-nowrap transition-all ${selectedLanguage === lang ? 'text-white border-b-2 border-indigo-500 font-bold' : 'text-gray-500 hover:text-gray-300'}`}>{lang}</button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="flex-1 overflow-x-auto p-6 pt-0">
+                                <div className="flex gap-6 h-full items-start">
+                                    {statusOptions.map(col => (
+                                        <div key={col.value} onDragOver={(e)=>e.preventDefault()} onDrop={(e) => onDrop(e, col.value)} className="min-w-[320px] w-[320px] flex flex-col gap-4 bg-[#161b2b]/30 p-2 rounded-xl h-full">
+                                            <div className="flex items-center gap-2 px-1">
+                                                <div className="w-2.5 h-2.5 rounded-full" style={{backgroundColor: col.color}}></div>
+                                                <h3 className="font-bold text-gray-300 text-sm uppercase tracking-wider">{col.label}</h3>
+                                            </div>
+
+                                            <div className="space-y-4 overflow-y-auto pr-1">
+                                                {tasks.filter(t => t.projectId === selectedProject.id && t.status === col.value && (selectedLanguage === 'All Tasks' || t.language === selectedLanguage)).map(task => (
+                                                    <div key={task.id} draggable onDragStart={(e) => onDragStart(e, task.id)} className="bg-[#161b2b] p-5 rounded-xl border border-gray-800 shadow-md hover:border-indigo-500/50 transition cursor-grab active:cursor-grabbing group">
+                                                        <div className="flex justify-between items-start mb-4">
+                                                            <h4 className="font-bold text-white text-base leading-tight">{task.name}</h4>
+                                                            <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition">
+                                                                <button onClick={() => {setEditingTask(task); setTaskModalOpen(true);}} className="text-gray-500 hover:text-indigo-400"><Edit2 /></button>
+                                                            </div>
+                                                        </div>
+                                                        
+                                                        <div className="space-y-1.5 text-[13px] text-gray-400">
+                                                            <div className="flex justify-between"><span>Assignee:</span><span className="text-white font-medium">{users.find(u => u.id === task.assignee)?.name}</span></div>
+                                                            <div className="flex justify-between"><span>Slides:</span><span className="text-white font-mono">{task.slides}</span></div>
+                                                            <div className="flex justify-between"><span>Due Date:</span><span className="text-indigo-400 font-bold">{task.dueDate}</span></div>
+                                                        </div>
+
+                                                        <div className="mt-5 pt-4 border-t border-gray-800">
+                                                            <div className="flex justify-between items-center mb-3">
+                                                                <span className="text-[10px] uppercase font-bold text-gray-500 tracking-widest">Sub Tasks</span>
+                                                                <button onClick={() => addSubtask(task.id)} className="text-indigo-400 hover:bg-indigo-400/10 p-1 rounded transition"><Plus /></button>
+                                                            </div>
+                                                            <div className="space-y-2">
+                                                                {task.subtasks.map(s => (
+                                                                    <div key={s.id} className="flex flex-col gap-1 p-2 bg-[#0b0f1a] rounded border border-gray-800/50 group/sub">
+                                                                        <div className="flex items-center justify-between">
+                                                                            <div onClick={() => toggleSubtask(task.id, s.id)} className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                                                                                <Check done={s.done} /> {s.text}
+                                                                            </div>
+                                                                            <div className="flex gap-2 opacity-0 group-hover/sub:opacity-100 transition">
+                                                                                <button onClick={() => editSubtask(task.id, s.id)} className="text-gray-600 hover:text-indigo-400"><Edit2 /></button>
+                                                                                <button onClick={() => deleteSubtask(task.id, s.id)} className="text-gray-600 hover:text-red-400"><Trash2 /></button>
+                                                                            </div>
+                                                                        </div>
+                                                                        <div className="flex justify-end">
+                                                                            <span className="text-[9px] px-1.5 py-0.5 bg-indigo-500/10 text-indigo-400 rounded border border-indigo-500/20">
+                                                                                @{users.find(u => u.id === s.subAssignee)?.name}
+                                                                            </span>
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                                <button onClick={() => {setActiveColumn(col.value); setTaskModalOpen(true);}} className="w-full py-3 border-2 border-dashed border-gray-800 rounded-xl text-gray-600 hover:text-gray-400 flex items-center justify-center gap-2 text-sm transition"><Plus /> Add task</button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </main>
+                    </div>
+
+                    {/* Team Modal */}
+                    {isTeamModalOpen && (
+                        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                            <div className="bg-[#161b2b] w-full max-w-lg rounded-2xl p-8 border border-gray-800 shadow-2xl">
+                                <div className="flex justify-between items-center mb-8">
+                                    <h3 className="text-2xl font-bold text-white">Manage Team</h3>
+                                    <button onClick={() => setTeamModalOpen(false)} className="text-gray-500 hover:text-white text-xl">✕</button>
+                                </div>
+                                <div className="space-y-2 mb-8 max-h-96 overflow-y-auto px-2">
+                                    {users.map((u, index) => (
+                                        <div key={u.id} draggable onDragStart={() => handleUserDragStart(index)} onDragOver={(e) => handleUserDragOver(e, index)} onDragEnd={() => setDraggedUserIndex(null)} className={`flex items-center justify-between p-4 bg-[#0b0f1a] rounded-xl border border-gray-800 cursor-move transition-all ${draggedUserIndex === index ? 'opacity-50 scale-95 border-indigo-500' : 'opacity-100'}`}>
+                                            <div className="flex items-center gap-3">
+                                                <div className="text-gray-600"><Grip /></div>
+                                                <div>
+                                                    <div className="text-white font-bold text-sm">{u.name}</div>
+                                                    <div className="text-[10px] text-indigo-400 uppercase font-bold tracking-widest">{u.role}</div>
+                                                </div>
+                                            </div>
+                                            <div className="flex gap-3">
+                                                {u.role !== 'Owner' && <button onClick={() => setUsers(users.filter(usr => usr.id !== u.id))} className="text-gray-600 hover:text-red-400"><Trash2 /></button>}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <button onClick={() => {
+                                    const n = prompt("Member Name:");
+                                    if(n) setUsers([...users, {id: Date.now(), name: n, role: 'Member'}]);
+                                }} className="w-full bg-indigo-600 py-3 rounded-xl font-bold hover:bg-indigo-700 transition flex items-center justify-center gap-2">
+                                    <Plus /> Add New Member
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Task Modal */}
+                    {isTaskModalOpen && (
+                        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                            <form onSubmit={handleSaveTask} className="bg-[#161b2b] w-full max-w-md rounded-2xl p-8 border border-gray-800 shadow-2xl">
+                                <h3 className="text-xl font-bold text-white mb-8 border-b border-gray-800 pb-4">{editingTask ? 'Edit Task' : 'Create New Task'}</h3>
+                                <div className="space-y-5">
+                                    <div>
+                                        <label className="text-[10px] text-gray-500 font-bold uppercase block mb-2">Task Name</label>
+                                        <input name="taskName" defaultValue={editingTask?.name} required className="w-full bg-[#0b0f1a] border border-gray-800 rounded-xl p-3 text-white outline-none focus:ring-1 ring-indigo-500" />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-[10px] text-gray-500 font-bold uppercase block mb-2">Assignee</label>
+                                            <select name="assignee" defaultValue={editingTask?.assignee} className="w-full bg-[#0b0f1a] border border-gray-800 rounded-xl p-3 text-sm text-white outline-none">
+                                                {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] text-gray-500 font-bold uppercase block mb-2">Slides Count</label>
+                                            <input name="slides" type="number" defaultValue={editingTask?.slides || 0} className="w-full bg-[#0b0f1a] border border-gray-800 rounded-xl p-3 text-white outline-none" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] text-gray-500 font-bold uppercase block mb-2">Due Date</label>
+                                        <input name="dueDate" type="date" defaultValue={editingTask?.dueDate} required className="w-full bg-[#0b0f1a] border border-gray-800 rounded-xl p-3 text-sm text-white outline-none" />
+                                    </div>
+                                    <div className="hidden">
+                                        <input name="language" defaultValue={selectedLanguage === 'All Tasks' ? selectedProject.languages[0] : selectedLanguage} />
+                                    </div>
+                                </div>
+                                <div className="flex gap-4 mt-10">
+                                    <button type="button" onClick={() => {setTaskModalOpen(false); setEditingTask(null);}} className="flex-1 py-3 text-sm font-bold text-gray-500">Cancel</button>
+                                    <button type="submit" className="flex-1 bg-indigo-600 py-3 rounded-xl font-bold hover:bg-indigo-700 transition">Save Task</button>
+                                </div>
+                            </form>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        ReactDOM.render(<ToonspacePM />, document.getElementById('root'));
+    </script>
+</body>
+</html>
